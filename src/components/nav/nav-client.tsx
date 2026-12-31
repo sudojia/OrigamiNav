@@ -880,11 +880,11 @@ export function NavClient({
                 <button
                   type="button"
                   onClick={() => setPaletteOpen(true)}
-                  aria-label="打开命令面板（Ctrl+K）"
+                  aria-label="⌘K 打开命令面板（Ctrl+K）"
                   title="命令面板（Ctrl+K）"
-                  className="hidden items-center gap-0.5 rounded-md border border-border bg-background/80 px-1.5 py-0.5 text-[0.625rem] font-medium text-muted-foreground shadow-xs transition-colors hover:border-primary/40 hover:text-primary sm:inline-flex"
+                  className="hidden h-6 min-w-6 items-center justify-center rounded-md border border-border bg-background/80 px-1.5 text-[0.625rem] font-medium text-muted-foreground shadow-xs transition-colors hover:border-primary/40 hover:text-primary sm:inline-flex"
                 >
-                  <span className="font-sans">⌘</span>K
+                  ⌘K
                 </button>
               </div>
             </div>

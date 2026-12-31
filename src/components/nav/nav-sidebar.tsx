@@ -28,7 +28,7 @@ export function NavSidebar({
       aria-label="分类导航"
       className="sticky top-[calc(var(--header-h,9.5rem)+0.75rem)] hidden max-h-[calc(100dvh-var(--header-h,9.5rem)-2.5rem)] overflow-y-auto pb-4 lg:block [scrollbar-width:thin]"
     >
-      <p className="px-3 pb-1.5 text-[0.6875rem] font-medium tracking-wide text-muted-foreground/70">
+      <p className="px-3 pb-1.5 text-[0.6875rem] font-medium tracking-wide text-muted-foreground">
         分类
       </p>
       <ul className="space-y-0.5">
@@ -68,7 +68,7 @@ export function NavSidebar({
                 <span
                   className={cn(
                     'shrink-0 text-xs tabular-nums',
-                    active ? 'text-accent-foreground/70' : 'text-muted-foreground/70',
+                    active ? 'text-accent-foreground' : 'text-muted-foreground',
                   )}
                 >
                   {count}
@@ -129,7 +129,7 @@ export function NavChipBar({
                   className={cn('size-1.5 rounded-full', colorSwatchClass(category.color))}
                 />
                 {category.name}
-                <span className="tabular-nums opacity-70">
+                <span className="tabular-nums">
                   {counts.get(category.id) ?? category.bookmarks.length}
                 </span>
               </a>

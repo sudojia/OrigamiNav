@@ -149,7 +149,7 @@ export function TagFilterBar({
               <button
                 ref={moreRef}
                 type="button"
-                aria-label={`展开全部 ${tags.length} 个标签`}
+                aria-label={`+${overflowCount} 展开全部 ${tags.length} 个标签`}
                 className={cn(
                   'rounded-full border px-2.5 py-0.5 text-xs transition-colors',
                   panelOpen
@@ -210,11 +210,7 @@ function TagChip({
       )}
     >
       {tag.name}
-      {tag.count > 0 ? (
-        <span className={cn('tabular-nums', active ? 'opacity-70' : 'opacity-50')}>
-          {tag.count}
-        </span>
-      ) : null}
+      {tag.count > 0 ? <span className="tabular-nums">{tag.count}</span> : null}
       {active ? <X className="size-3" aria-hidden /> : null}
     </button>
   );
@@ -285,7 +281,7 @@ function TagPanel({
                     )}
                   >
                     <span className="min-w-0 flex-1 truncate">{tag.name}</span>
-                    <span className="shrink-0 text-[0.625rem] tabular-nums opacity-60">
+                    <span className="shrink-0 text-[0.625rem] tabular-nums">
                       {tag.count}
                     </span>
                     {active ? <Check className="size-3.5 shrink-0" /> : null}

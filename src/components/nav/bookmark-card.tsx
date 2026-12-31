@@ -50,7 +50,7 @@ function BookmarkCardImpl({
         'transition-[transform,box-shadow,border-color] duration-150 ease-out',
         'hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-raised',
         'focus-visible:-translate-y-0.5 focus-visible:border-primary/40',
-        bookmark.hidden && 'opacity-70',
+        bookmark.hidden && 'border-dashed bg-muted/35 shadow-none',
       )}
     >
       <div className="flex items-start gap-2.5">
