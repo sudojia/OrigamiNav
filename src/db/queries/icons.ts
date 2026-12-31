@@ -1,12 +1,12 @@
 import 'server-only';
 
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import { nowIso } from '@/lib/ids';
 import type { IconCacheStats } from '@/types/admin';
 
 import { db, safeQuery } from '../client';
-import { bookmarkIcons } from '../schema';
+import { bookmarkIcons, bookmarks } from '../schema';
 
 /** Cached bookmark favicons; a row with empty `data` is a cached miss. */
 
@@ -22,18 +22,24 @@ export type CachedIcon = {
   fetchedAt: string;
 };
 
-export async function getCachedIcon(host: string): Promise<CachedIcon | null> {
+/** Read the live bookmark and its optional cache entry in one round trip. */
+export async function getBookmarkIconTarget(id: string, host: string) {
   return safeQuery(
-    'getCachedIcon',
+    'getBookmarkIconTarget',
     async (database) => {
       const rows = await database
         .select({
-          mimeType: bookmarkIcons.mimeType,
-          data: bookmarkIcons.data,
-          fetchedAt: bookmarkIcons.fetchedAt,
+          url: bookmarks.url,
+          iconUrl: bookmarks.iconUrl,
+          cached: {
+            mimeType: bookmarkIcons.mimeType,
+            data: bookmarkIcons.data,
+            fetchedAt: bookmarkIcons.fetchedAt,
+          },
         })
-        .from(bookmarkIcons)
-        .where(eq(bookmarkIcons.host, host))
+        .from(bookmarks)
+        .leftJoin(bookmarkIcons, eq(bookmarkIcons.host, host))
+        .where(and(eq(bookmarks.id, id), isNull(bookmarks.deletedAt)))
         .limit(1);
       return rows[0] ?? null;
     },

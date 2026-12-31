@@ -356,6 +356,12 @@ html.dark,
   }
   @media (max-width: 640px) {
     grid-template-columns: minmax(0, 1fr);
+
+    /* Estimate one card until measured. Multi-column rows need their tallest card. */
+    & > a {
+      content-visibility: var(--card-visibility, auto);
+      contain-intrinsic-block-size: auto 6.75rem;
+    }
   }
 }
 

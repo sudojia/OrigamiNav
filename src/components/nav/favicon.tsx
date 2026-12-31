@@ -23,17 +23,12 @@ import { useIconSettings } from './icon-settings';
 const PROXY_TIMEOUT_MS = 8000;
 const DIRECT_TIMEOUT_MS = 2000;
 
-/** Distance outside the viewport at which a card starts resolving its icon.
- *  Matches the browser's own lazy-loading threshold, so the chain never starts
- *  later than the request it is waiting on. */
-const PRELOAD_MARGIN = '1200px';
+// Prefetch about two card rows. Each proxy request also needs a DB lookup.
+const PRELOAD_MARGIN = '320px 0px';
 
 // ─── Shared viewport gate ────────────────────────────────────────────────────
 //
-// One observer for every icon. A card only starts its candidate chain once it
-// is near the viewport: `loading="lazy"` holds the request back until then, so
-// starting the timeout earlier would advance past candidates that were never
-// fetched and pin offscreen cards on the letter fallback for good.
+// Start the timeout only when the image mounts near the viewport.
 
 const pendingVisibility = new Map<Element, () => void>();
 let viewportObserver: IntersectionObserver | null = null;

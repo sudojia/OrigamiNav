@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next';
-import Script from 'next/script';
 import { Toaster } from 'sonner';
 
 import { Providers } from '@/components/providers';
@@ -10,10 +9,7 @@ import {
   siteTitle,
   verificationMetadata,
 } from '@/lib/seo';
-import {
-  buildAdminModeInitScript,
-  buildSkinInitScript,
-} from '@/lib/theme-init';
+import { buildAdminModeInitScript } from '@/lib/theme-init';
 
 import './globals.css';
 
@@ -74,17 +70,7 @@ export default async function RootLayout({
 
   return (
     // Suppresses hydration warnings for pre-hydration <html> mutations.
-    <html lang="zh-CN" suppressHydrationWarning>
-      <head>
-        {/* Injects the skin-init script with afterInteractive. */}
-        <Script
-          id="skin-init"
-          strategy="afterInteractive"
-          dangerouslySetInnerHTML={{
-            __html: buildSkinInitScript(settings.defaultTheme),
-          }}
-        />
-      </head>
+    <html lang="zh-CN" data-skin={settings.defaultTheme} suppressHydrationWarning>
       {/* Suppresses hydration warnings for pre-hydration <body> mutations. */}
       <body
         className="min-h-dvh bg-background font-sans text-foreground antialiased"

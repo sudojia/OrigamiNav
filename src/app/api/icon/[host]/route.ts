@@ -1,6 +1,4 @@
-import { getBookmarkIconTarget } from '@/db/queries/bookmarks';
 import { resolveIcon } from '@/lib/icon-cache';
-import { hostnameOf } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,11 +31,9 @@ export async function GET(
 ) {
   const host = (await params).host.toLowerCase();
   const bookmarkId = new URL(request.url).searchParams.get('b');
-  const bookmark = bookmarkId ? await getBookmarkIconTarget(bookmarkId) : null;
+  if (!bookmarkId) return miss();
 
-  if (!bookmark || hostnameOf(bookmark.url) !== host) return miss();
-
-  const icon = await resolveIcon(host, bookmark.iconUrl);
+  const icon = await resolveIcon(host, bookmarkId);
   if (!icon) return miss();
 
   return new Response(new Uint8Array(icon.bytes), {

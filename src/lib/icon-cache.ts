@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  getCachedIcon,
+  getBookmarkIconTarget,
   putCachedIcon,
   ICON_MISS_TTL_MS,
   ICON_TTL_MS,
@@ -10,11 +10,12 @@ import {
 import { getSiteSettings } from '@/db/queries/settings';
 import { fetchIconBytes } from '@/lib/fetch-icon';
 import { iconSourceTemplates } from '@/lib/icon-providers';
+import { hostnameOf } from '@/lib/utils';
 import { ICON_TEMPLATE_PLACEHOLDER } from '@/types/nav';
 
 /** Bookmark icon resolution against the database cache. */
 
- type ResolvedIcon = { mimeType: string; bytes: Uint8Array };
+type ResolvedIcon = { mimeType: string; bytes: Uint8Array };
 
 /** Per-source cap. */
 const FETCH_TIMEOUT_MS = 3_000;
@@ -43,22 +44,24 @@ const inFlight = new Map<string, Promise<ResolvedIcon | null>>();
 /**
  * Resolves a bookmark icon against the database cache: a fresh row is served as
  * is, a miss or an expired row is refetched from the bookmark's own icon URL
- * and then the configured source chain. `manualUrl` comes from the database,
- * never from the request, so the route cannot be used to fetch an arbitrary URL.
+ * and then the configured source chain.
  */
 export async function resolveIcon(
   host: string,
-  manualUrl: string | null,
+  bookmarkId: string,
 ): Promise<ResolvedIcon | null> {
   if (!isCacheableHost(host)) return null;
 
-  const cached = await getCachedIcon(host);
+  const bookmark = await getBookmarkIconTarget(bookmarkId, host);
+  if (!bookmark || hostnameOf(bookmark.url) !== host) return null;
+
+  const { cached, iconUrl } = bookmark;
   if (cached && !isExpired(cached)) return cachedIcon(cached);
 
   const pending = inFlight.get(host);
   if (pending) return pending;
 
-  const task = loadIcon(host, manualUrl, cached).finally(() =>
+  const task = loadIcon(host, iconUrl, cached).finally(() =>
     inFlight.delete(host),
   );
   inFlight.set(host, task);

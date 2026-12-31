@@ -14,6 +14,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  startTransition,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -25,8 +26,7 @@ import {
 import { toast } from 'sonner';
 import { aiTagBookmarkAction } from '@/actions/ai';
 import { deleteBookmarkAction } from '@/actions/bookmark';
-import { BookmarkCard } from '@/components/nav/bookmark-card';
-import { ConfirmDialog } from '@/components/admin/confirm-dialog';
+import { BookmarkGrid } from '@/components/nav/bookmark-card';
 import { NavChipBar, NavSidebar } from '@/components/nav/nav-sidebar';
 import { BrandMark } from '@/components/nav/site-mark';
 import { TagFilterBar } from '@/components/nav/tag-filter-bar';
@@ -47,10 +47,12 @@ import type {
   SiteSettings,
 } from '@/types/nav';
 
-/**
- * Admin-only edit form, split out of the public bundle. It renders only after
- * a signed-in admin opens it, so nothing is lost by loading it on demand.
- */
+const ConfirmDialog = dynamic(
+  () =>
+    import('@/components/admin/confirm-dialog').then((mod) => mod.ConfirmDialog),
+  { ssr: false },
+);
+
 const BookmarkFormDialog = dynamic(
   () =>
     import('@/components/admin/bookmark-form-dialog').then(
@@ -240,7 +242,9 @@ export function NavClient({
       if (!response.ok) return;
       const fresh = (await response.json()) as NavData;
       // Ignores a malformed payload.
-      if (Array.isArray(fresh.categories)) setNav(fresh);
+      if (Array.isArray(fresh.categories)) {
+        startTransition(() => setNav(fresh));
+      }
     } catch {
       // Offline or a cold database: keeps the current snapshot.
     }
@@ -359,15 +363,11 @@ export function NavClient({
   useEffect(() => {
     const el = headerRef.current;
     if (!el) return;
-    const apply = () => {
-      document.documentElement.style.setProperty(
-        '--header-h',
-        `${el.offsetHeight}px`,
-      );
-    };
-    apply();
-    const observer = new ResizeObserver(apply);
-    observer.observe(el);
+    const observer = new ResizeObserver((entries) => {
+      const height = entries[0]?.borderBoxSize[0]?.blockSize ?? el.offsetHeight;
+      document.documentElement.style.setProperty('--header-h', `${height}px`);
+    });
+    observer.observe(el, { box: 'border-box' });
     return () => observer.disconnect();
   }, []);
 
@@ -382,22 +382,16 @@ export function NavClient({
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || data?.isAdmin !== true) return;
-        setIsAdmin(true);
-        if (Array.isArray(data.nav?.categories)) setNav(data.nav as NavData);
+        startTransition(() => {
+          setIsAdmin(true);
+          if (Array.isArray(data.nav?.categories)) setNav(data.nav);
+        });
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [meUrl]);
-
-  // Warms the lazily-imported admin dialog once the visitor turns out to be an
-  // admin, so the first open is instant without putting it in the shared
-  // anonymous bundle.
-  useEffect(() => {
-    if (!isAdmin) return;
-    void import('@/components/admin/bookmark-form-dialog');
-  }, [isAdmin]);
 
   const scrollToCategory = useCallback(
     (slug: string) => {
@@ -410,6 +404,8 @@ export function NavClient({
       }
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
         .matches;
+      // Resolve estimated card heights before computing a long scroll target.
+      el.closest('main')?.style.setProperty('--card-visibility', 'visible');
       el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
       setActiveId(el.dataset.categoryId ?? null);
     },
@@ -667,12 +663,6 @@ export function NavClient({
     };
   }, []);
 
-  // ── Admin context-menu intents (cards only wire these when isAdmin) ───────
-  // Opens the edit dialog; `refreshNav` reconciles after save.
-  const editBookmark = useCallback((bookmark: NavBookmark) => {
-    setEditing(bookmark);
-  }, []);
-
   const closeEditing = useCallback(() => {
     setEditing(null);
     void refreshNav();
@@ -836,7 +826,7 @@ export function NavClient({
                 aria-label="后台管理"
                 title="后台管理"
               >
-                <Link href="/admin">
+                <Link href="/admin" prefetch={false}>
                   <Settings2 className="size-4" />
                 </Link>
               </Button>
@@ -1026,7 +1016,6 @@ export function NavClient({
                 const bookmarksTotal =
                   category.bookmarksTotal ?? category.bookmarks.length;
                 const capped = bookmarksTotal > category.bookmarks.length;
-                const visible = category.bookmarks;
                 return (
                   <section
                     key={category.id}
@@ -1058,28 +1047,17 @@ export function NavClient({
                       </p>
                     ) : null}
 
-                    <div
-                      className="bookmark-grid"
-                      style={
-                        {
-                          '--card-columns': settings.cardColumns,
-                        } as React.CSSProperties
-                      }
-                    >
-                      {visible.map((bookmark) => (
-                        <BookmarkCard
-                          key={bookmark.id}
-                          bookmark={bookmark}
-                          isAdmin={isAdmin}
-                          aiEnabled={settings.aiEnabled}
-                          headingLevel={pinnedSlug ? 'h2' : 'h3'}
-                          onEdit={editBookmark}
-                          onDelete={setDeleting}
-                          onRetag={requestRetag}
-                          highlightRegex={highlightRegex}
-                        />
-                      ))}
-                    </div>
+                    <BookmarkGrid
+                      bookmarks={category.bookmarks}
+                      columns={settings.cardColumns}
+                      isAdmin={isAdmin}
+                      aiEnabled={settings.aiEnabled}
+                      headingLevel={pinnedSlug ? 'h2' : 'h3'}
+                      onEdit={setEditing}
+                      onDelete={setDeleting}
+                      onRetag={requestRetag}
+                      highlightRegex={highlightRegex}
+                    />
                     {capped ? (
                       <Link
                         // Visible categories have a real page; hidden ones only
@@ -1133,11 +1111,12 @@ export function NavClient({
         </div>
       </footer>
 
-      <CommandPalette
-        open={paletteOpen}
-        onOpenChange={setPaletteOpen}
-        onJumpToCategory={scrollToCategory}
-      />
+      {paletteOpen ? (
+        <CommandPalette
+          onOpenChange={setPaletteOpen}
+          onJumpToCategory={scrollToCategory}
+        />
+      ) : null}
 
       {/* In-place edit dialog; rendered only when editing. */}
       {editing ? (
@@ -1184,36 +1163,38 @@ export function NavClient({
       ) : null}
 
       {/* Retag confirmation; only for bookmarks that already have tags. */}
-      <ConfirmDialog
-        open={retagging !== null}
-        onOpenChange={(open) => {
-          if (!open && !retagBusy) setRetagging(null);
-        }}
-        destructive={false}
-        title={<>重打「{retagging?.title}」的标签？</>}
-        description={
-          <>
-            会用 AI 重新生成标签，替换现有的 {retagging?.tags.length ?? 0} 个标签。
-          </>
-        }
-        confirmLabel={retagBusy ? '重打中…' : '重打标签'}
-        confirmDisabled={retagBusy}
-        cancelDisabled={retagBusy}
-        onConfirm={() => {
-          if (retagging) void runRetag(retagging);
-        }}
-      />
+      {retagging ? (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !retagBusy) setRetagging(null);
+          }}
+          destructive={false}
+          title={<>重打「{retagging.title}」的标签？</>}
+          description={
+            <>
+              会用 AI 重新生成标签，替换现有的 {retagging.tags.length} 个标签。
+            </>
+          }
+          confirmLabel={retagBusy ? '重打中…' : '重打标签'}
+          confirmDisabled={retagBusy}
+          cancelDisabled={retagBusy}
+          onConfirm={() => void runRetag(retagging)}
+        />
+      ) : null}
 
       {/* Delete confirmation. */}
-      <ConfirmDialog
-        open={deleting !== null}
-        onOpenChange={(open) => {
-          if (!open) setDeleting(null);
-        }}
-        title={<>删除书签「{deleting?.title}」？</>}
-        description="标签关联会一并移除，此操作不可撤销。"
-        onConfirm={() => void confirmDelete()}
-      />
+      {deleting ? (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setDeleting(null);
+          }}
+          title={<>删除书签「{deleting.title}」？</>}
+          description="标签关联会一并移除，此操作不可撤销。"
+          onConfirm={() => void confirmDelete()}
+        />
+      ) : null}
     </div>
   );
 }

@@ -1,13 +1,7 @@
 'use client';
 
 import { Check, Search, Tags, X } from 'lucide-react';
-import {
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,13 +13,10 @@ import {
 import { cn } from '@/lib/utils';
 import type { NavTagCount } from '@/types/nav';
 
-/** Single-row tag filter: as many chips as fit, then a "+N" panel for the rest. */
+// A max-w-7xl header fits at most 34 min-w-8 chips with gap-1.5.
+const MAX_INLINE = 34;
 
-const CHIP_GAP = 6; // gap-1.5
-// First-pass reserve for the "+N" button before it has rendered to measure.
-const MORE_RESERVE = 44;
-
-export function TagFilterBar({
+export const TagFilterBar = memo(function TagFilterBar({
   tags,
   active,
   onToggle,
@@ -40,63 +31,50 @@ export function TagFilterBar({
   const [panelOpen, setPanelOpen] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
-  // Unselected chips rendered inline; the rest collapse into the "+N" panel.
-  const [fitCount, setFitCount] = useState(() => tags.length);
-
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [fitCount, setFitCount] = useState(3);
   const activeSet = useMemo(() => new Set(active), [active]);
-  const selected = useMemo(
-    () => tags.filter((tag) => activeSet.has(tag.id)),
-    [tags, activeSet],
-  );
-  const unselected = useMemo(
-    () => tags.filter((tag) => !activeSet.has(tag.id)),
-    [tags, activeSet],
-  );
-
-  const computeFit = useCallback(() => {
-    const row = rowRef.current;
-    if (!row) return;
-    const chips = row.querySelectorAll<HTMLElement>('[data-measure-chip]');
-    if (chips.length === 0) return;
-    const widths = Array.from(chips, (el) => el.getBoundingClientRect().width);
-
-    let avail = row.clientWidth;
-    const total =
-      widths.reduce((sum, w) => sum + w, 0) + CHIP_GAP * (widths.length - 1);
-    if (total > avail) {
-      const more =
-        moreRef.current?.getBoundingClientRect().width || MORE_RESERVE;
-      avail -= more + CHIP_GAP;
+  const inline = useMemo(() => {
+    if (!activeSet.size) return tags.slice(0, MAX_INLINE);
+    const selected = tags.filter((tag) => activeSet.has(tag.id));
+    for (const tag of tags) {
+      if (selected.length >= MAX_INLINE) break;
+      if (!activeSet.has(tag.id)) selected.push(tag);
     }
+    return selected.slice(0, MAX_INLINE);
+  }, [tags, activeSet]);
 
-    let acc = 0;
-    let fit = 0;
-    for (const [i, w] of widths.entries()) {
-      const need = acc + w + (i > 0 ? CHIP_GAP : 0);
-      if (i < selected.length) {
-        acc = need;
-        continue;
+  useEffect(() => {
+    const row = rowRef.current;
+    const track = trackRef.current;
+    if (!row || !track) return;
+
+    const observer = new ResizeObserver(() => {
+      const bounds = row.getBoundingClientRect();
+      const more = moreRef.current;
+      // Reclaim the trigger and its gap when the whole row fits.
+      if (
+        more &&
+        inline.length === tags.length &&
+        track.getBoundingClientRect().right <= more.getBoundingClientRect().right
+      ) {
+        setFitCount(tags.length);
+        return;
       }
-      if (need > avail) break;
-      acc = need;
-      fit++;
-    }
-    setFitCount((prev) => (prev === fit ? prev : fit));
-  }, [selected]);
-
-  useLayoutEffect(() => {
-    computeFit();
-    const row = rowRef.current;
-    if (!row) return;
-    const observer = new ResizeObserver(computeFit);
+      let fit = 0;
+      for (const chip of track.children) {
+        if (chip.getBoundingClientRect().right > bounds.right) break;
+        fit++;
+      }
+      setFitCount(fit);
+    });
     observer.observe(row);
+    observer.observe(track);
     return () => observer.disconnect();
-  }, [computeFit]);
+  }, [inline, tags.length]);
 
   if (tags.length === 0) return null;
-
-  const inline = unselected.slice(0, fitCount);
-  const overflowCount = unselected.length - inline.length;
+  const overflowCount = tags.length - Math.min(inline.length, fitCount);
 
   return (
     <div className="flex items-center gap-1.5">
@@ -105,44 +83,21 @@ export function TagFilterBar({
         className="ml-1 size-3.5 shrink-0 text-muted-foreground/70"
       />
 
-      <div
-        ref={rowRef}
-        className="relative flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden"
-      >
-        {selected.map((tag) => (
-          <TagChip
-            key={tag.id}
-            tag={tag}
-            active
-            onToggle={onToggle}
-          />
-        ))}
-        {inline.map((tag) => (
-          <TagChip
-            key={tag.id}
-            tag={tag}
-            active={false}
-            onToggle={onToggle}
-          />
-        ))}
-        {/* Invisible replica of the full row for measuring natural chip widths. */}
-        <div
-          aria-hidden
-          className="pointer-events-none invisible absolute top-0 left-0 flex w-max gap-1.5"
-        >
-          {[...selected, ...unselected].map((tag) => (
+      <div ref={rowRef} className="min-w-0 flex-1 overflow-hidden">
+        <div ref={trackRef} className="flex w-max gap-1.5">
+          {inline.map((tag, index) => (
             <TagChip
               key={tag.id}
               tag={tag}
               active={activeSet.has(tag.id)}
               onToggle={onToggle}
-              measure
+              visible={index < fitCount}
             />
           ))}
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1.5">
         {overflowCount > 0 ? (
           <Popover open={panelOpen} onOpenChange={setPanelOpen}>
             <PopoverTrigger asChild>
@@ -160,12 +115,14 @@ export function TagFilterBar({
                 +{overflowCount}
               </button>
             </PopoverTrigger>
-            <TagPanel
-              tags={tags}
-              activeSet={activeSet}
-              onToggle={onToggle}
-              onClear={onClear}
-            />
+            {panelOpen ? (
+              <TagPanel
+                tags={tags}
+                activeSet={activeSet}
+                onToggle={onToggle}
+                onClear={onClear}
+              />
+            ) : null}
           </Popover>
         ) : null}
 
@@ -181,29 +138,27 @@ export function TagFilterBar({
       </div>
     </div>
   );
-}
+});
 
 function TagChip({
   tag,
   active,
   onToggle,
-  measure,
+  visible,
 }: {
   tag: NavTagCount;
   active: boolean;
   onToggle: (id: string) => void;
-  /** Rendered inside the measuring row: inert and excluded from a11y tree. */
-  measure?: boolean;
+  visible: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={() => onToggle(tag.id)}
       aria-pressed={active}
-      tabIndex={measure ? -1 : undefined}
-      data-measure-chip={measure ? '' : undefined}
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs transition-colors',
+        'inline-flex min-w-8 shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs transition-colors',
+        !visible && 'invisible',
         active
           ? 'border-primary bg-primary text-primary-foreground'
           : 'border-border text-muted-foreground hover:border-primary/40 hover:text-foreground',

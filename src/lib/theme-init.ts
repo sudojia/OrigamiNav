@@ -1,10 +1,3 @@
-/** Pre-paint script that sets `data-skin` from the admin-configured default. */
-export function buildSkinInitScript(serverDefaultSkin: string): string {
-  // Escapes backslash and single quote for the single-quoted JS string literal.
-  const safe = serverDefaultSkin.replace(/[\\']/g, '\\$&').replace(/\n/g, '\\n');
-  return `(function(){document.documentElement.setAttribute('data-skin','${safe}');})();`;
-}
-
 /**
  * Pre-paint script for the root layout (after children): sets the admin
  * shell's dark/light class from the persisted key; `forceDark` pins

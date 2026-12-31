@@ -1,9 +1,16 @@
 'use client';
 
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu';
-import { Favicon } from '@/components/nav/favicon';
 import { EyeOff } from 'lucide-react';
-import { memo } from 'react';
+import { memo, useRef, useState, type CSSProperties, type SyntheticEvent } from 'react';
+
+import { Favicon } from '@/components/nav/favicon';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu';
 import { cn } from '@/lib/utils';
 import type { NavBookmark } from '@/types/nav';
 
@@ -17,30 +24,99 @@ function reportClick(id: string) {
   }).catch(() => {});
 }
 
-/** A single bookmark card; wires the admin context menu when `isAdmin`. */
-function BookmarkCardImpl({
-  bookmark,
+/** Keep the same grid mounted when the admin session resolves. */
+export const BookmarkGrid = memo(function BookmarkGrid({
+  bookmarks,
+  columns,
   isAdmin,
   aiEnabled,
   onEdit,
   onDelete,
   onRetag,
   highlightRegex,
-  headingLevel = 'h3',
+  headingLevel,
+}: {
+  bookmarks: NavBookmark[];
+  columns: number;
+  isAdmin: boolean;
+  aiEnabled: boolean;
+  onEdit: (bookmark: NavBookmark) => void;
+  onDelete: (bookmark: NavBookmark) => void;
+  onRetag: (bookmark: NavBookmark) => void;
+  highlightRegex: RegExp | null;
+  headingLevel: 'h2' | 'h3';
+}) {
+  const style: CSSProperties & { '--card-columns': number } = {
+    '--card-columns': columns,
+  };
+  const target = useRef<string | undefined>(undefined);
+  const [selectedId, setSelectedId] = useState<string>();
+  const selected = selectedId
+    ? bookmarks.find((bookmark) => bookmark.id === selectedId)
+    : undefined;
+
+  // Radix also opens on touch long-press, before a native contextmenu event.
+  function rememberTarget(event: SyntheticEvent) {
+    target.current = event.target instanceof Element
+      ? event.target.closest('a')?.dataset.bookmarkId
+      : undefined;
+  }
+
+  return (
+    <ContextMenu
+      open={!!selected}
+      onOpenChange={(open) => setSelectedId(open ? target.current : undefined)}
+    >
+      <ContextMenuTrigger
+        asChild
+        disabled={!isAdmin}
+        style={{ WebkitTouchCallout: isAdmin ? 'none' : 'default' }}
+        onContextMenu={isAdmin ? rememberTarget : undefined}
+        onPointerDown={isAdmin ? rememberTarget : undefined}
+      >
+        <div className="bookmark-grid" style={style}>
+          {bookmarks.map((bookmark) => (
+            <BookmarkCard
+              key={bookmark.id}
+              bookmark={bookmark}
+              headingLevel={headingLevel}
+              highlightRegex={highlightRegex}
+            />
+          ))}
+        </div>
+      </ContextMenuTrigger>
+      {selected ? (
+        <ContextMenuContent className="w-40">
+          <ContextMenuItem onSelect={() => onEdit(selected)}>
+            编辑书签
+          </ContextMenuItem>
+          {aiEnabled ? (
+            <ContextMenuItem onSelect={() => onRetag(selected)}>
+              重打标签
+            </ContextMenuItem>
+          ) : null}
+          <ContextMenuSeparator />
+          <ContextMenuItem variant="destructive" onSelect={() => onDelete(selected)}>
+            删除书签
+          </ContextMenuItem>
+        </ContextMenuContent>
+      ) : null}
+    </ContextMenu>
+  );
+});
+
+const BookmarkCard = memo(function BookmarkCard({
+  bookmark,
+  highlightRegex,
+  headingLevel,
 }: {
   bookmark: NavBookmark;
-  isAdmin: boolean;
-  /** Shows the retag entry only when the AI service is configured. */
-  aiEnabled?: boolean;
-  onEdit?: (bookmark: NavBookmark) => void;
-  onDelete?: (bookmark: NavBookmark) => void;
-  onRetag?: (bookmark: NavBookmark) => void;
-  highlightRegex?: RegExp | null;
-  /** A category page titles the list with its own h1, so cards step down to h2. */
-  headingLevel?: 'h2' | 'h3';
+  highlightRegex: RegExp | null;
+  headingLevel: 'h2' | 'h3';
 }) {
-  const card = (
+  return (
     <a
+      data-bookmark-id={bookmark.id}
       href={bookmark.url}
       target="_blank"
       rel="noopener noreferrer nofollow"
@@ -97,38 +173,7 @@ function BookmarkCardImpl({
       ) : null}
     </a>
   );
-
-  if (!isAdmin) return card;
-
-  return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>{card}</ContextMenuTrigger>
-      <ContextMenuContent className="w-40">
-        <ContextMenuItem onSelect={() => onEdit?.(bookmark)}>
-          编辑书签
-        </ContextMenuItem>
-        {aiEnabled ? (
-          <ContextMenuItem onSelect={() => onRetag?.(bookmark)}>
-            重打标签
-          </ContextMenuItem>
-        ) : null}
-        <ContextMenuSeparator />
-        <ContextMenuItem
-          variant="destructive"
-          onSelect={() => onDelete?.(bookmark)}
-        >
-          删除书签
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
-  );
-}
-
-/**
- * Memoized so parent state changes that leave the card's props untouched
- * (scroll-spy, dialogs, palette) skip every card re-render.
- */
-export const BookmarkCard = memo(BookmarkCardImpl);
+});
 
 /** Card title content, shared by the h2 and h3 variants. */
 function CardTitle({

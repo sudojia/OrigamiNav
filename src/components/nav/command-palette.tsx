@@ -51,11 +51,9 @@ type Entry = CategoryEntry | BookmarkEntry;
  * stays disabled because the result set is already filtered.
  */
 export function CommandPalette({
-  open,
   onOpenChange,
   onJumpToCategory,
 }: {
-  open: boolean;
   onOpenChange: (open: boolean) => void;
   onJumpToCategory: (slug: string) => void;
 }) {
@@ -139,24 +137,8 @@ export function CommandPalette({
     };
   }, [result]);
 
-  /** Closing the palette discards the query and its result set. */
-  const handleOpenChange = useCallback(
-    (next: boolean) => {
-      if (!next) {
-        setQuery('');
-        setResult(null);
-        setFailed(false);
-      }
-      onOpenChange(next);
-    },
-    [onOpenChange],
-  );
-
   function handleSelect(entry: Entry) {
     onOpenChange(false);
-    setQuery('');
-    setResult(null);
-    setFailed(false);
     if (entry.kind === 'category') {
       onJumpToCategory(entry.slug);
       return;
@@ -179,8 +161,8 @@ export function CommandPalette({
   return (
     // Disables cmdk's own filtering; ranking is done by the server.
     <CommandDialog
-      open={open}
-      onOpenChange={handleOpenChange}
+      open
+      onOpenChange={onOpenChange}
       title="跳转到书签或分类"
       description="输入关键词搜索，支持拼音首字母"
       commandProps={{ shouldFilter: false }}
